@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexora</title>
+<meta name="claude:search" content="A study site for computer science students. It has quizzes with explanations, timed mock tests, Python coding problems that run in the page, a tutor that answers from notes, and challenge codes to compare scores with friends. Navy and coral, with a map that shows every question you know.">
+<meta name="description" content="Quizzes, timed mock tests, Python coding problems and a tutor that answers from notes, for computer science students.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<a class="skip" href="#view">Skip to the page</a>
+<header>
+  <a class="brand" href="#home"><img src="icon.svg" alt="" width="30" height="30">Nexora</a>
+  <nav aria-label="Pages">
+    <a href="#home">Home</a><a href="#practice">Practice</a><a href="#mock">Mock test</a><a href="#code">Code</a><a href="#tutor">Tutor</a><a href="#plan">Plan</a><a href="#scores">Scores</a><a href="#class">Class</a><a href="#questions">Questions</a>
+  </nav>
+</header>
+<main id="view" tabindex="-1"><p class="wrap">Loading…</p></main>
+<div id="toast" role="status"></div>
+<dialog id="ask" aria-labelledby="ask-text"><p id="ask-text"></p><div class="row"><button class="main" value="yes"></button><button value="no">Cancel</button></div></dialog>
+<script src="core.js?v=2"></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>
