@@ -95,7 +95,63 @@ with sync_playwright() as p:
         g.click('button:text-is("Save")'); g.fill('#q-csv', 'Maths,1,What is 2 + 2?,4,3,5,6,Count\nMaths,1,Bad row,1'); g.click('text=Add from the text'); g.wait_for_timeout(100)
         ck('own questions', len(saved()['own']) == 2 and 'Row 2' in g.inner_text('#toast')); shot('questions')
         go('practice'); g.select_option('#p-subject', 'Maths'); g.click('button:text-is("Start")'); ck('own subject in practice', '1 of 2' in g.inner_text('.quiz'))
-        for name in ('home', 'practice', 'mock', 'code', 'tutor', 'scores', 'questions'):
+
+        # a teacher makes a test, two students take it
+        go('class'); g.click('button:text-is("Make a test")'); g.click('button:text-is("Make the test")'); ck('title is needed', 'Write a title' in g.inner_text('#toast'))
+        g.fill('#k-title', 'Unit 1 <i>'); g.fill('#k-min', '12'); g.select_option('#k-plan', 'minus')
+        g.click('summary:has-text("DBMS")'); g.click('details[open] >> text=Choose 5 at random'); g.click('summary:has-text("DBMS")'); g.click('summary:has-text("Maths")'); g.locator('details[open] .pick input').first.check(); shot('class_form')
+        ck('questions chosen', '6 questions chosen' in g.inner_text('form.zone')); g.click('button:text-is("Make the test")'); g.wait_for_selector('.copy')
+        link = g.input_value('.copy'); ck('link', link.startswith(URL + '#take-') and len(link) < 700, link[:90])
+        results = []
+        for roll, who, right in (('21', 'Kavin', True), ('22', 'திவ்யா', False)):
+            other = browser.new_context(viewport={'width': width, 'height': height}); s = other.new_page(); s.on('pageerror', lambda e: errors.append('student ' + str(e)[:200]))
+            s.goto(link); s.wait_for_selector('#v-name'); s.fill('#v-name', who); s.fill('#v-roll', roll)
+            if right and len(sys.argv) > 1: s.screenshot(path=f'{sys.argv[1]}/nx_{width}_take.png')
+            s.click('button:text-is("Start")'); s.wait_for_selector('.testbar')
+            for i in range(6):
+                q = s.evaluate('() => { const q = testOf(S.running)[S.running.at]; return q.answer; }')
+                s.locator('.option').nth(q if right else (q + 1) % 4).click()
+                if i == 2: s.reload(); s.wait_for_selector('.testbar')
+                if i < 5: s.click('button:text-is("Next")')
+            s.locator('.testbar button').click(); s.click('#ask .main'); s.wait_for_selector('.big')
+            ck(f'{who} result', s.inner_text('.big') == ('24 of 24' if right else '-6 of 24'), s.inner_text('.big'))
+            results.append(s.input_value('.copy'))
+            if right and len(sys.argv) > 1: s.screenshot(path=f'{sys.argv[1]}/nx_{width}_sent.png', full_page=True)
+            s.goto(URL + '#scores'); s.wait_for_selector('h1'); ck('class test is not in the leaderboard', 'Take a mock test' in s.inner_text('main'))
+            s.goto(link); s.wait_for_selector('text=You have taken this test'); other.close()
+        g.fill('#k-paste', f'[24/12/26, 1:40 pm] Kavin: Unit 1\n{results[0]}\nsir sent\n{results[1]}\n{results[0]}'); g.click('button:text-is("Add the results")'); g.wait_for_selector('tbody')
+        ck('table of the class', [x.split('\t')[:3] for x in g.locator('tbody tr').all_inner_texts()] == [['21', 'Kavin', '24/24'], ['22', 'திவ்யா', '-6/24']], g.locator('tbody tr').all_inner_texts())
+        ck('average, and nothing twice', '9 of 24 on average' in g.inner_text('main') and '1 already here' in g.inner_text('#toast'), g.inner_text('#toast')); shot('class')
+        with g.expect_download() as d: g.click('text=Download CSV')
+        ck('CSV', '"22","திவ்யா","-6"' in pathlib.Path(d.value.path()).read_text())
+        g.evaluate("location.hash = '#take-abcdefghijklmnop'"); g.wait_for_selector('text=cannot be opened'); ck('broken link is said', True)
+
+        # a plan for an exam
+        go('plan'); g.fill('#e-day', g.evaluate('dayKey(new Date(Core.addDays(Date.now(), 9)))')); g.select_option('#e-min', '30'); g.click('text=Make my plan'); g.wait_for_selector('.steps')
+        ck('plan', '9 days until' in g.inner_text('h1') and g.locator('.days dt').count() == 6, g.inner_text('h1')); shot('plan')
+        for _ in range(g.locator('.steps li').count()):
+            first = g.locator('.steps button').first
+            g.locator('.steps button.main').click(); g.wait_for_timeout(100)
+            if g.locator('.testbar').count(): g.locator('.testbar button').click(); g.click('#ask .main')
+            while g.locator('.option').count(): g.keyboard.press('a'); g.keyboard.press('Enter'); g.wait_for_timeout(20)
+            g.click('text=Back to the plan'); g.wait_for_selector('.steps')
+        ck('steps are ticked', 'Today is done' in g.inner_text('main') and g.locator('.steps .done').count() > 0); shot('plan_done')
+        go('home'); ck('home shows the plan', 'Today’s plan is done' in g.inner_text('main')); shot('home2')
+
+        # Gemini as an agent (a stand-in for the real one)
+        asked = []
+        def gemini(route):
+            body = json.loads(route.request.post_data); asked.append(body); n = len(asked)
+            call = lambda name, args: {'candidates': [{'content': {'role': 'model', 'parts': [{'functionCall': {'id': f'c{n}', 'name': name, 'args': args}, 'thoughtSignature': 'sig'}]}}]}
+            reply = {1: call('get_progress', {}), 2: call('search_notes', {'query': 'normalisation'}), 3: call('offer_quiz', {'subject': 'DBMS'})}.get(n) or {'candidates': [{'content': {'role': 'model', 'parts': [{'text': 'Start with DBMS [1].'}]}}]}
+            route.fulfill(json=reply)
+        g.route('https://generativelanguage.googleapis.com/**', gemini)
+        g.evaluate("localStorage.nexora_gemini = 'test-key'"); g.reload(); go('tutor'); g.click('text=What should I study today?'); g.wait_for_selector('.answer button')
+        ck('agent uses its tools', len(asked) == 4 and asked[3]['contents'][-3]['parts'][0]['functionResponse']['response']['passages'][0]['title'] == 'Normalisation' and asked[1]['contents'][-2]['parts'][0]['thoughtSignature'] == 'sig' and 'Start with DBMS' in g.inner_text('.answer') and 'Normalisation' in g.inner_text('.sources'), [len(asked), g.inner_text('.answer')]); shot('agent')
+        g.locator('.answer button').click(); g.wait_for_selector('.option'); ck('agent offers a quiz', 'DBMS' in g.inner_text('.quiz'))
+        g.unroute('https://generativelanguage.googleapis.com/**'); g.evaluate("localStorage.removeItem('nexora_gemini')")
+
+        for name in ('home', 'practice', 'mock', 'code', 'tutor', 'plan', 'scores', 'class', 'questions'):
             go(name)
             if wide() > 0: ck(f'{name} fits', False, wide())
         g.click('text=Delete all my data'); g.click('#ask .main'); g.wait_for_selector('.map'); ck('all deleted', saved()['seen'] == {} and saved()['own'] == [])

@@ -68,3 +68,47 @@ test('own questions as CSV', () => {
   assert.deepEqual(good, [q]);
   assert.deepEqual(bad, ['Row 3: Four options are needed']);
 });
+
+test('a class test in a link, and the results of the students', async () => {
+  const own = { id: 'own-1', own: true, subject: 'Maths', level: 2, text: 'ஆறு x ஏழு <b>?', options: ['42', '41', '48', '36'], why: 'Because' };
+  const code = await C.packTest({ title: 'Unit 1', minutes: 15, plan: 'minus', review: false, questions: [questions[3], own, questions[40]] });
+  const t = await C.readTest(`https://example.com/nexora/#take-${code}`, questions);
+  assert.deepEqual([t.title, t.minutes, t.plan, t.review, t.questions.length, t.questions[1].text], ['Unit 1', 15, 'minus', false, 3, own.text]);
+  assert.equal((await C.readTest(code, questions)).id, t.id);
+  for (const bad of ['', 'hello', code.slice(0, -8), `${code}xx!`]) assert.equal(await C.readTest(bad, questions), null, bad);
+  assert.equal(await C.readTest(code, questions.slice(10)), null);
+
+  const asked = C.orderFor(t, 'Kavin 21');
+  assert.deepEqual(C.orderFor(t, 'kavin 21'), asked);
+  const answers = asked.map((q) => (q.at === 0 ? q.answer : q.at === 1 ? (q.answer + 1) % 4 : null));
+  const one = C.classResult({ test: t, name: 'Kavin', roll: '21', seconds: 200, asked, answers });
+  const all = C.classResult({ test: t, name: 'திவ்யா', roll: '22', seconds: 300, asked, answers: asked.map((q) => q.answer) });
+  const other = C.classResult({ test: { ...t, id: 'x' }, name: 'A', roll: '', seconds: 1, asked, answers });
+  const { good, other: others, broken } = C.readClassResults(`[24/12, 1:20 pm] Kavin: ${one}\nhi sir\n${all} ${other} ${one.replace('NXR.W', 'NXR.X')}`, t);
+  assert.deepEqual([good.length, others, broken], [2, 1, 1]);
+  const table = C.classTable(t, good, { right: 4, wrong: 1 });
+  assert.deepEqual(table.rows.map((r) => [r.name, r.marks]), [['திவ்யா', 12], ['Kavin', 3]]);
+  assert.equal(table.mean, 7.5);
+  assert.equal(table.hard.at(-1).q.id, questions[3].id);
+  assert.equal(C.tableCsv([['=1+1', -1, 'a "b"']]), `"'=1+1","-1","a ""b"""`);
+});
+
+test('the study plan covers everything in time and repeats it', () => {
+  const now = new Date(2026, 11, 24, 13, 0).getTime();
+  const problems = [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }];
+  const make = (days, minutes, seen = {}) => C.studyPlan({ questions, seen, problems, exam: C.addDays(now, days), minutes, now });
+  const plan = make(20, 45);
+  assert.equal(plan.length, 20);
+  const steps = plan.flatMap((d) => d.steps);
+  assert.equal(steps.filter((s) => s.kind === 'learn').reduce((n, s) => n + s.count, 0), 90);
+  assert.equal(steps.filter((s) => s.kind === 'code').length, 2);
+  assert.ok(plan[1].steps.some((s) => s.kind === 'repeat'));
+  assert.equal(plan.at(-1).steps[0].kind, 'mock');
+  for (const d of plan) assert.ok(d.steps.reduce((n, s) => n + s.minutes, 0) <= 47, JSON.stringify(d));
+  // what is weak comes first
+  const seen = Object.fromEntries(questions.filter((q) => q.subject !== 'DBMS').slice(0, 60).map((q) => [q.id, { box: 2, right: 2, wrong: 0, due: now + 9e9 }]));
+  assert.ok(['DBMS', 'Machine learning'].includes(make(5, 30, seen)[0].steps[0].subject));
+  assert.deepEqual(make(0, 30), []);
+  assert.ok(make(1, 15)[0].steps.length);
+  assert.equal(make(400, 60).length, 60);
+});

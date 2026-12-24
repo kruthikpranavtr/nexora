@@ -191,7 +191,134 @@ function writeQuestions(list) {
   return [['subject', 'level', 'question', 'right answer', 'wrong 1', 'wrong 2', 'wrong 3', 'explanation'], ...list.map((q) => [q.subject, q.level, q.text, ...q.options, q.why])].map((r) => r.map(cell).join(',')).join('\n');
 }
 
-const api = { DAY, WAIT, random, shuffle, prepare, pickTest, pickPractice, remember, dueList, markTest, words, cut, search, answerFrom, newChallenge, readChallenge, resultCode, readResult, faultOf, readQuestions, writeQuestions };
+// --- CLASS TESTS ---
+// A teacher's test travels inside its link: built-in questions by id, own questions in full. There is no server.
+const MARKS = ['plain', 'minus'];
+async function squeeze(bytes, Kind, way) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Kind(way))).arrayBuffer());
+}
+const toBase = (bytes) => { let t = ''; for (const b of bytes) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const fromBase = (code) => Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+/** { title, minutes, plan, review, questions } becomes the code in the link */
+async function packTest(test) {
+  const items = test.questions.map((q) => (q.own ? [q.subject, q.level, q.text, ...q.options, q.why || ''] : q.id));
+  const text = JSON.stringify([test.title, test.minutes, MARKS.indexOf(test.plan), test.review ? 1 : 0, items]);
+  return toBase(await squeeze(new TextEncoder().encode(text), CompressionStream, 'deflate-raw'));
+}
+
+/** Reads the code, or a whole link with it. Null when something is missing or wrong. */
+async function readTest(code, bank) {
+  try {
+    const body = /(?:^|#take-)([\w-]{10,})\s*$/.exec(code.trim())[1];
+    const text = new TextDecoder().decode(await squeeze(fromBase(body), DecompressionStream, 'deflate-raw'));
+    const [title, minutes, plan, review, items] = JSON.parse(text);
+    if (typeof title !== 'string' || !title.trim() || !Number.isInteger(minutes) || minutes < 1 || minutes > 300 || !MARKS[plan] || !items.length || items.length > 100) return null;
+    const questions = items.map((x, i) => (typeof x === 'string' ? bank.find((q) => q.id === x) : { id: `class-${i}`, own: true, subject: String(x[0]), level: [1, 2, 3].includes(x[1]) ? x[1] : 1, text: String(x[2]), options: x.slice(3, 7).map(String), why: String(x[7] || '') }));
+    if (questions.some((q) => !q || faultOf(q))) return null;
+    return { id: check(text) + check(`${text}#`), title: title.slice(0, 80), minutes, plan: MARKS[plan], review: review === 1, questions };
+  } catch (_e) {
+    return null;
+  }
+}
+
+/** Every student gets another order of questions and options, but always the same one */
+function orderFor(test, student) {
+  const next = random(`${test.id}|${student.toLowerCase()}`);
+  return shuffle(test.questions.map((q, at) => ({ ...q, at })), next).map((q) => prepare(q, next));
+}
+
+/** What the student sends back: for each question 0 for the right option, 1 to 3 for a wrong one, - for none */
+function classResult({ test, name, roll, seconds, asked, answers }) {
+  const line = Array(test.questions.length).fill('-');
+  asked.forEach((q, i) => { if (answers[i] != null) line[q.at] = String(test.questions[q.at].options.indexOf(q.options[answers[i]])); });
+  const text = JSON.stringify([test.id, name.slice(0, 40), roll.slice(0, 20), seconds, line.join('')]);
+  return `NXR.${toCode(text)}.${check(text)}`;
+}
+
+/** Finds all results for this test in pasted text, for example in a copied chat */
+function readClassResults(text, test) {
+  const good = [];
+  let other = 0, broken = 0;
+  for (const [, body, sum] of text.matchAll(/NXR\.([\w-]+)\.(\w+)/g)) {
+    try {
+      const plain = fromCode(body);
+      const [id, name, roll, seconds, line] = JSON.parse(plain);
+      if (check(plain) !== sum) throw new Error();
+      if (id !== test.id) { other += 1; continue; }
+      if (typeof name !== 'string' || typeof roll !== 'string' || !(seconds >= 0) || !/^[0-3-]+$/.test(line) || line.length !== test.questions.length) throw new Error();
+      good.push({ name, roll, seconds: Math.round(seconds), line });
+    } catch (_e) { broken += 1; }
+  }
+  return { good, other, broken };
+}
+
+/** The table of the class, best first, and how many got each question right */
+function classTable(test, results, plan) {
+  const rows = results.map((r) => {
+    const right = [...r.line].filter((c) => c === '0').length;
+    const empty = [...r.line].filter((c) => c === '-').length;
+    const wrong = r.line.length - right - empty;
+    return { ...r, right, wrong, empty, marks: right * plan.right - wrong * plan.wrong };
+  }).sort((a, b) => b.marks - a.marks || a.seconds - b.seconds);
+  const hard = test.questions.map((q, i) => ({ q, right: results.filter((r) => r.line[i] === '0').length })).sort((a, b) => a.right - b.right);
+  return { rows, hard, max: test.questions.length * plan.right, mean: rows.length ? rows.reduce((n, r) => n + r.marks, 0) / rows.length : 0 };
+}
+const csvCell = (v) => { const t = String(v); return `"${(/^[=+\-@\t]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`; };
+const tableCsv = (rows) => rows.map((r) => r.map(csvCell).join(',')).join('\n');
+
+// --- STUDY PLAN ---
+const startOf = (time) => new Date(time).setHours(0, 0, 0, 0);
+const addDays = (time, n) => { const d = new Date(startOf(time)); d.setDate(d.getDate() + n); return d.getTime(); };
+const daysTo = (from, to) => Math.round((startOf(to) - startOf(from)) / DAY);
+const PER_QUESTION = 1.5; // minutes
+
+/**
+ * What to do on each day until the exam. It looks at what is due, what is weak and what is new,
+ * and thinks ahead: a question learned on Monday is planned again for Tuesday and Friday.
+ */
+function studyPlan({ questions, seen, problems, exam, minutes, now }) {
+  const days = Math.min(60, daysTo(now, exam));
+  if (days < 1 || !questions.length) return [];
+  const state = structuredClone(seen);
+  const open = [...problems];
+  const fresh = {};
+  for (const q of questions) if (!state[q.id]) (fresh[q.subject] ||= []).push(q);
+  const known = (s) => { const list = questions.filter((q) => q.subject === s); return list.filter((q) => state[q.id]?.box > 0).length / list.length; };
+  const subjectsOf = [...new Set(questions.map((q) => q.subject))];
+  const out = [];
+  let turn = '';
+  for (let day = 0; day < days; day++) {
+    const from = day ? addDays(now, day) : now;
+    const until = addDays(now, day + 1) - 1;
+    const steps = [];
+    let left = minutes;
+    const learn = (q) => { state[q.id] = remember(state[q.id], true, from); };
+    const testSize = [30, 20, 10].find((n) => n <= Math.min(left * 0.9, questions.length)) || 0;
+    if (testSize && (day === days - 1 || day % 5 === 4)) { steps.push({ kind: 'mock', count: testSize, minutes: testSize }); left -= testSize; }
+    const due = questions.filter((q) => state[q.id] && state[q.id].due <= until).sort((a, b) => state[a.id].due - state[b.id].due).slice(0, Math.floor(left * (steps.length ? 1 : 0.6) / PER_QUESTION));
+    if (due.length) { due.forEach(learn); const m = Math.ceil(due.length * PER_QUESTION); steps.push({ kind: 'repeat', count: due.length, minutes: m }); left -= m; }
+    if (open.length && left >= 30 && day % 2 === 1) { const p = open.shift(); steps.push({ kind: 'code', id: p.id, title: p.title, count: 1, minutes: 20 }); left -= 20; }
+    const last = day === days - 1 && days > 1; // nothing new on the day before the exam
+    for (let k = 0; k < 2 && !last; k++) {
+      const count = Math.min(10, Math.floor(left / PER_QUESTION));
+      if (count < 3) break;
+      const subject = subjectsOf.filter((s) => fresh[s]?.length && s !== turn).sort((a, b) => known(a) - known(b))[0] || (fresh[turn]?.length ? turn : '');
+      if (!subject) break;
+      const list = fresh[subject].splice(0, count);
+      list.forEach(learn);
+      turn = subject;
+      const m = Math.ceil(list.length * PER_QUESTION);
+      steps.push({ kind: 'learn', subject, count: list.length, minutes: m });
+      left -= m;
+    }
+    if (!steps.length) steps.push({ kind: 'free', count: Math.max(5, Math.min(10, Math.floor(minutes / PER_QUESTION))), minutes: Math.min(15, minutes) });
+    out.push({ date: startOf(from), steps });
+  }
+  return out;
+}
+
+const api = { DAY, WAIT, random, shuffle, prepare, pickTest, pickPractice, remember, dueList, markTest, words, cut, search, answerFrom, newChallenge, readChallenge, resultCode, readResult, faultOf, readQuestions, writeQuestions, packTest, readTest, orderFor, classResult, readClassResults, classTable, tableCsv, studyPlan, daysTo, addDays };
 if (typeof module !== 'undefined') module.exports = api;
 else root.Core = api;
 })(this);
