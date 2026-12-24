@@ -1,0 +1,60 @@
+# Python | Lists, tuples, sets and dictionaries
+A list keeps items in order and can be changed. A tuple keeps items in order but cannot be changed, so it can be a dictionary key. A set keeps each value once and has no order. A dictionary maps keys to values. Testing whether a value is in a set or a key is in a dictionary takes O(1) time on average, because both are hash tables. The same test on a list takes O(n) time, because Python looks at one item after another.
+# Python | Functions and arguments
+A function is defined with def and gives back a value with return. Without return it gives back None. *args collects extra positional arguments in a tuple, and **kwargs collects extra keyword arguments in a dictionary. A default value is made once, when the function is defined. That is why a list as a default value is shared by all calls. Use None as the default and make the list inside the function.
+# Python | Comprehensions and generators
+A list comprehension such as [x * x for x in range(5) if x % 2] builds a whole list at once. With round brackets it becomes a generator, which makes one value at a time and saves memory. A function with yield is also a generator. A generator can be used only once.
+# Python | Errors and files
+Code that can fail goes in a try block, and except handles the error. Name the error you expect, for example except ValueError, so that other faults are not hidden. finally always runs. Open files with a with block, because it closes the file even after an error.
+# Python | Classes and decorators
+A class describes objects. __init__ sets up a new object, and self is the object itself. A child class takes over the methods of its parent and can replace them. A decorator is a function that takes a function and returns a new one. Writing @timer above a function f means f = timer(f).
+# Data structures | Big O notation
+Big O describes how the time or memory of an algorithm grows with the size n of the input. O(1) does not grow, O(log n) grows very slowly, O(n) grows with the input, O(n log n) is typical for good sorting, and O(n^2) comes from two loops inside each other. Constants and smaller terms are left out.
+# Data structures | Stack and queue
+A stack is last in, first out. It is used for undo, for matching brackets and for function calls. A queue is first in, first out. It is used for print jobs, for task scheduling and for breadth-first search. Adding and removing takes O(1) time in both. In Python use a list as a stack and collections.deque as a queue.
+# Data structures | Trees and heaps
+In a binary search tree all smaller keys are on the left of a node and all larger keys on the right. Search takes O(log n) time when the tree is balanced and O(n) when it is a chain. Inorder traversal gives the keys in sorted order. AVL trees and red-black trees stay balanced by rotations. In a min heap every parent is smaller than its children, so the smallest item is at the top and can be removed in O(log n) time.
+# Data structures | Sorting
+Bubble sort and insertion sort take O(n^2) time in the worst case. Merge sort always takes O(n log n) time but needs extra memory. Quicksort takes O(n log n) time on average and O(n^2) with bad pivots. A stable sort keeps equal items in their old order; merge sort is stable, quicksort usually is not.
+# Data structures | Graphs
+A graph has nodes and edges. Breadth-first search uses a queue and finds the path with the fewest edges. Depth-first search uses a stack or recursion and is good for finding cycles and for topological order. Dijkstra's algorithm finds the shortest paths when no edge weight is negative. Bellman-Ford also works with negative weights. Kruskal and Prim find a minimum spanning tree.
+# DBMS | Keys and relationships
+A primary key identifies each row. It has no repeats and is never NULL. A foreign key refers to the primary key of another table and keeps the two tables consistent. A candidate key is any set of columns that could be the primary key. A many-to-many relationship, such as students and courses, needs a table in between.
+# DBMS | Normalisation
+Normalisation removes repeated data. In 1NF every cell holds one value. In 2NF no non-key column depends on only a part of the key. In 3NF no non-key column depends on another non-key column. In BCNF every determinant is a candidate key. Repeated data leads to update, insert and delete anomalies.
+# DBMS | Joins and grouping
+INNER JOIN gives only the rows that match in both tables. LEFT JOIN gives every row of the left table and NULL where the right table has no match. GROUP BY puts rows with the same value together, and functions such as COUNT, SUM and AVG work on each group. WHERE filters rows before the grouping, HAVING filters groups after it.
+# DBMS | Transactions and ACID
+A transaction is a group of steps that belong together. Atomicity means all steps happen or none. Consistency means the rules of the database hold before and after. Isolation means transactions that run together do not disturb each other. Durability means that committed data survives a crash. Weaker isolation allows dirty reads, non-repeatable reads and phantom reads.
+# DBMS | Indexes
+An index helps the database find rows without reading the whole table. Most indexes are B+ trees, which stay balanced and also help with ranges and sorting. Every index makes inserts, updates and deletes slower and takes space. Index the columns that are often used in WHERE, JOIN and ORDER BY.
+# Networks | The OSI and TCP/IP models
+The OSI model has seven layers: physical, data link, network, transport, session, presentation and application. The TCP/IP model joins them into four or five. Switches work at the data link layer with MAC addresses. Routers work at the network layer with IP addresses. TCP and UDP are at the transport layer. HTTP, DNS and SMTP are at the application layer.
+# Networks | TCP and UDP
+TCP opens a connection with the three-way handshake: SYN, SYN-ACK, ACK. It numbers the data, sends lost parts again and keeps the order. Flow control protects the receiver, and congestion control protects the network. UDP sends packets without a connection and without any promise. It is faster and is used for video calls, games and DNS.
+# Networks | IP addresses and subnets
+An IPv4 address has 32 bits. In 192.168.1.0/24 the first 24 bits are the network and the last 8 bits are for hosts. That gives 256 addresses, of which 254 are for hosts, because the first is the network address and the last is the broadcast address. Private ranges are 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. NAT lets many private addresses share one public address.
+# Networks | DNS, DHCP and ARP
+DNS turns a name such as example.com into an IP address. DHCP gives a device its IP address, subnet mask, gateway and DNS server when it joins a network. ARP finds the MAC address that belongs to an IP address in the local network.
+# Networks | HTTP and HTTPS
+HTTP is a protocol of requests and answers. GET reads, POST sends new data, PUT replaces and DELETE removes. Status codes that start with 2 mean success, 3 a move, 4 a mistake in the request and 5 a fault of the server. HTTPS is HTTP inside TLS, which encrypts the data and proves who the server is with a certificate. HTTPS uses port 443.
+# Operating systems | Processes and threads
+A process is a running program with its own memory. Threads are paths of execution inside one process. They share memory and open files, but each has its own stack and registers. Making a thread is cheaper than making a process, but a bad thread can harm the whole process. A context switch saves the state of one process or thread and loads another.
+# Operating systems | CPU scheduling
+First come, first served is simple, but a long job makes all others wait. Shortest job first gives the lowest average waiting time, but the length must be guessed and long jobs can starve. Round robin gives each process a time slice in turn. Priority scheduling runs the most important process first; ageing raises the priority of processes that wait long, so that they do not starve.
+# Operating systems | Synchronisation
+A race condition happens when the result depends on the order in which threads run. The part of the code that uses shared data is the critical section. A mutex lets one thread in at a time. A semaphore is a counter that lets a fixed number in. The producer-consumer problem and the readers-writers problem are the usual examples.
+# Operating systems | Deadlock
+Deadlock needs four conditions at the same time: mutual exclusion, hold and wait, no preemption and circular wait. Preventing any one of them prevents deadlock, for example by always taking locks in the same order. The banker's algorithm avoids deadlock by giving resources only when the system stays in a safe state.
+# Operating systems | Memory and paging
+Paging splits virtual memory into pages and RAM into frames of the same size. The page table says which frame holds a page, and the TLB keeps recent translations. When a page is not in RAM there is a page fault and the system loads it. LRU replaces the page that was not used for the longest time. When there is far too little memory the system thrashes: it moves pages most of the time and does little work.
+# Machine learning | Kinds of learning
+Supervised learning learns from examples with answers. Classification predicts a class and regression predicts a number. Unsupervised learning finds structure without answers, for example clusters. Reinforcement learning learns from rewards while it acts.
+# Machine learning | Overfitting and validation
+Overfitting means that a model learns the training data too closely and does badly on new data. Underfitting means that the model is too simple. Split the data into training, validation and test sets. Use the validation set to choose settings, and the test set only once at the end. More data, a simpler model, regularisation, dropout and early stopping help against overfitting.
+# Machine learning | Measuring a classifier
+Accuracy is the share of right answers, and it misleads when one class is rare. Precision is TP / (TP + FP): of all that the model called positive, how many are. Recall is TP / (TP + FN): of all real positives, how many were found. F1 is the harmonic mean of precision and recall. A confusion matrix shows all four numbers.
+# Machine learning | Gradient descent and neural networks
+Gradient descent changes the weights in small steps against the gradient of the loss. The learning rate is the size of the step. Backpropagation works out the gradient layer by layer with the chain rule. Activation functions such as ReLU make the network non-linear. Without them, many layers are no better than one.
+# Machine learning | Language models and RAG
+A large language model predicts the next token from the tokens before it. Transformers use attention to weigh which earlier tokens matter. A model can state wrong facts, which is called hallucination. Retrieval-augmented generation, RAG, first searches a collection of documents for passages that fit the question and then lets the model answer from those passages. The answer can use new facts and name its sources.

@@ -1,0 +1,31 @@
+name: Test and publish
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: site
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 tools/build_data.py && git diff --exit-code data
+      - run: node --test tests/core.test.js
+      - run: pip install playwright && python tests/browser_flows.py
+      - name: Publish on gh-pages
+        run: |
+          git fetch -q origin gh-pages:gh-pages || true
+          git worktree add -q ../pages gh-pages 2>/dev/null || git worktree add -q --orphan -b gh-pages ../pages
+          cd ../pages
+          git rm -rq --ignore-unmatch .
+          cp -r "$GITHUB_WORKSPACE"/{index.html,style.css,app.js,core.js,runner.js,icon.svg,inter.woff2,outfit.woff2,data,python} .
+          touch .nojekyll
+          git add -A
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git diff --cached --quiet || git commit -qm "Publish ${GITHUB_SHA::7}"
+          git push -q origin gh-pages
