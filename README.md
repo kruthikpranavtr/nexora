@@ -1,5 +1,7 @@
 # Nexora
 
+**Live site:** https://kruthikpranavtr.github.io/nexora/
+
 A learning site for computer science students: quizzes, timed mock tests, Python coding problems and a tutor. It runs completely in the browser, without a server or an account.
 
 - **Practice:** 90 questions in Python, data structures, DBMS, networks, operating systems and machine learning, each with an explanation. Wrong questions come back soon, right ones after 1, 3, 7 and 21 days.
